@@ -9,6 +9,7 @@ const { BailianSpeech } = require('./bailian-speech.cjs');
 const { Credentials } = require('./credentials.cjs');
 const { SessionStore } = require('./session-store.cjs');
 const {MousePassthrough}=require('./mouse-passthrough.cjs');
+const {WindowTopmost}=require('./window-topmost.cjs');
 const {projectDirectory}=require('./project-directory.cjs');
 const ROOT = path.join(__dirname, '..');
 app.setName('chatbox');
@@ -18,11 +19,11 @@ if(process.argv.some(flag=>['--package-check','--mouse-integration','--history-i
 let win, bridge, overlay, selection, speechService, settings, stateFile, scratch;
 let pointSelection=null,pointTimer=null,mouseTestPoint=null;
 let connectionEpoch=0,codexState={ok:false,connecting:false,epoch:0};
-let imagePath = null, cloudSpeech, credentials, activeAsr, sessions, activeRequest, mousePassthrough;
+let imagePath = null, cloudSpeech, credentials, activeAsr, sessions, activeRequest, mousePassthrough, windowTopmost;
 const defaults = { settingsVersion: 3, asrProvider: 'bailian', bailianWorkspace: '', bailianVocabulary: '', model: '', context: '', style: '用中文，先给结论，控制在 3–5 个要点；代码题给代码和复杂度。', protection: true, top: true, mousePassthrough:false, opacity: 1, audioSource: 'system', autoAnswer: true, autoScreenshot:true, questionMergeMs:1000, captureMode:'points', projectRoot:'',codexPath:'', asrModel: 'small', asrLanguage: 'zh' };
 function send(channel, data) { if (win && !win.isDestroyed()) win.webContents.send(channel, data); }
 function save() { fs.writeFileSync(stateFile, JSON.stringify(settings, null, 2)); }
-function applySettings() { win.setAlwaysOnTop(settings.top||settings.mousePassthrough);mousePassthrough?.configure({enabled:settings.mousePassthrough}); win.setContentProtection(settings.protection); win.setOpacity(settings.opacity); }
+function applySettings() { mousePassthrough?.configure({enabled:settings.mousePassthrough}); win.setContentProtection(settings.protection); win.setOpacity(settings.opacity);windowTopmost?.configure(settings.top||settings.mousePassthrough); }
 function stopAsr() { speechService?.close(); cloudSpeech?.close(); }
 function cancelSelection() {
   const old = overlay; overlay = null; selection = null; old?.destroy();
@@ -197,8 +198,9 @@ app.whenReady().then(async () => {
   bridge.on('activity',data=>{if(activeRequest){(activeRequest.activities||=[]).push(data);send('model-activity',data);}});
   win = new BrowserWindow({ width: 1120, height: 760, minWidth: 800, minHeight: 540, frame: false, backgroundColor: '#fafaf9', title: 'chatbox', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling:false } });
   mousePassthrough=new MousePassthrough({win,getCursor:()=>mouseTestPoint||screen.getCursorScreenPoint(),onChange:state=>send('mouse-state',state)});
+  windowTopmost=new WindowTopmost({win});
   win.setMenuBarVisibility(false); applySettings();
-  win.on('closed',()=>mousePassthrough.dispose());
+  win.on('closed',()=>{mousePassthrough.dispose();windowTopmost.dispose();});
   const testConsole=[];
   if(process.argv.includes('--history-integration'))win.webContents.on('console-message',(_event,...details)=>testConsole.push(details));
   let closing=false;
